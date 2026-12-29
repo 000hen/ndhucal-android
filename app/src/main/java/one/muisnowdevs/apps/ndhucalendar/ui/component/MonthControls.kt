@@ -27,11 +27,12 @@ import androidx.compose.ui.unit.dp
 import java.time.YearMonth
 import one.muisnowdevs.apps.ndhucalendar.R
 
-/** The shown month's name with the buttons that change it, and the button for its filter. */
+/** The shown month's name, the buttons that step through months or weeks, and the filter's. */
 @Composable
 fun MonthHeader(
     month: YearMonth,
-    onMonthChange: (YearMonth) -> Unit,
+    isWeekly: Boolean,
+    onStep: (Int) -> Unit,
     isFiltered: Boolean,
     onOpenFilter: () -> Unit,
     modifier: Modifier = Modifier
@@ -54,17 +55,17 @@ fun MonthHeader(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        MonthStepper(month, onMonthChange)
+        PageStepper(isWeekly, onStep)
         FilterButton(isFiltered, onOpenFilter)
     }
 }
 
 @Composable
-private fun MonthStepper(month: YearMonth, onMonthChange: (YearMonth) -> Unit) {
+private fun PageStepper(isWeekly: Boolean, onStep: (Int) -> Unit) {
     val haptics = LocalHapticFeedback.current
-    fun step(months: Long) {
+    fun step(pages: Int) {
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-        onMonthChange(month.plusMonths(months))
+        onStep(pages)
     }
     val pressed = RoundedCornerShape(12.dp)
 
@@ -76,7 +77,9 @@ private fun MonthStepper(month: YearMonth, onMonthChange: (YearMonth) -> Unit) {
         ) {
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = stringResource(R.string.previous_month)
+                contentDescription = stringResource(
+                    if (isWeekly) R.string.previous_week else R.string.previous_month
+                )
             )
         }
         FilledTonalIconButton(
@@ -86,7 +89,9 @@ private fun MonthStepper(month: YearMonth, onMonthChange: (YearMonth) -> Unit) {
         ) {
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.next_month)
+                contentDescription = stringResource(
+                    if (isWeekly) R.string.next_week else R.string.next_month
+                )
             )
         }
     }

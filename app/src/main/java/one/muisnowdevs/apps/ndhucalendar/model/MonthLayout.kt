@@ -22,27 +22,19 @@ data class MonthWeek(val days: List<LocalDate>, val bars: List<MonthBar>)
 
 /** The Monday-first weeks covering [month], each event placed in the first lane free for it. */
 fun layoutMonth(month: YearMonth, entries: List<CalendarEntry>): List<MonthWeek> {
-    val firstMonday =
-        month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val ordered = entries.sortedWith(compareBy({ it.start }, { -it.dayCount }))
-
-    return generateSequence(firstMonday) { it.plusWeeks(1) }
+    return generateSequence(mondayOf(month.atDay(1))) { it.plusWeeks(1) }
         .takeWhile { it <= month.atEndOfMonth() }
-        .map { monday ->
-            MonthWeek(
-                days = List(DaysInWeek.toInt()) { monday.plusDays(it.toLong()) },
-                bars = layoutWeek(monday, ordered)
-            )
-        }
+        .map { monday -> layoutWeek(monday, entries) }
         .toList()
 }
 
-private fun layoutWeek(monday: LocalDate, ordered: List<CalendarEntry>): List<MonthBar> {
+fun layoutWeek(monday: LocalDate, entries: List<CalendarEntry>): MonthWeek {
     val sunday = monday.plusDays(DaysInWeek - 1)
     val laneEnds = mutableListOf<Int>()
 
-    return ordered
+    val bars = entries
         .filter { it.start <= sunday && it.end >= monday }
+        .sortedWith(compareBy({ it.start }, { -it.dayCount }))
         .map { entry ->
             val first = ChronoUnit.DAYS.between(monday, maxOf(entry.start, monday)).toInt()
             val last = ChronoUnit.DAYS.between(monday, minOf(entry.end, sunday)).toInt()
@@ -59,9 +51,14 @@ private fun layoutWeek(monday: LocalDate, ordered: List<CalendarEntry>): List<Mo
                 endsHere = entry.end <= sunday
             )
         }
+    return MonthWeek(List(DaysInWeek.toInt()) { monday.plusDays(it.toLong()) }, bars)
 }
 
+private fun mondayOf(day: LocalDate): LocalDate =
+    day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
 private val FirstMonth = YearMonth.of(2000, 1)
+private val FirstMonday = mondayOf(FirstMonth.atDay(1))
 
 /** How many months the calendar can be paged through. */
 const val MonthPageCount = 100 * 12
@@ -69,3 +66,10 @@ const val MonthPageCount = 100 * 12
 fun monthOnPage(page: Int): YearMonth = FirstMonth.plusMonths(page.toLong())
 
 fun pageOf(month: YearMonth): Int = FirstMonth.until(month, ChronoUnit.MONTHS).toInt()
+
+/** How many weeks it takes to page through the same stretch. */
+val WeekPageCount = weekPageOf(monthOnPage(MonthPageCount - 1).atEndOfMonth()) + 1
+
+fun mondayOnPage(page: Int): LocalDate = FirstMonday.plusWeeks(page.toLong())
+
+fun weekPageOf(day: LocalDate): Int = ChronoUnit.WEEKS.between(FirstMonday, day).toInt()

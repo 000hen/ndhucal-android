@@ -4,18 +4,21 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -24,13 +27,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,9 +50,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -59,6 +70,8 @@ import one.muisnowdevs.apps.ndhucalendar.model.MonthWeek
 import one.muisnowdevs.apps.ndhucalendar.model.isDayOff
 import one.muisnowdevs.apps.ndhucalendar.model.kind
 import one.muisnowdevs.apps.ndhucalendar.model.layoutMonth
+import one.muisnowdevs.apps.ndhucalendar.model.layoutWeek
+import one.muisnowdevs.apps.ndhucalendar.model.mondayOnPage
 import one.muisnowdevs.apps.ndhucalendar.model.monthOnPage
 import one.muisnowdevs.apps.ndhucalendar.ui.theme.Corners
 
@@ -67,22 +80,29 @@ private val DayGap = 4.dp
 private val BarGap = 2.dp
 private val WeekGap = 12.dp
 private val MinWeekHeight = 72.dp
+private val DotSize = 5.dp
+private const val MaxDots = 3
+val CollapsedWeekHeight = DayHeight + DayGap + DotSize + 8.dp
 
 /**
  * Months to swipe between on a panel, each event drawn as a bar across the days it covers. Bars
- * for [entries] missing from [shownEntries] stay around invisibly, ready to fade back in.
+ * for [entries] missing from [shownEntries] stay around invisibly, ready to fade back in. Once
+ * [collapse] has left a single week, it is the weeks that swipe, their bars reduced to dots.
  */
 @Composable
 fun MonthGrid(
-    pagerState: PagerState,
+    months: PagerState,
+    weeks: PagerState,
+    collapse: CalendarCollapse,
     entries: List<CalendarEntry>,
     shownEntries: List<CalendarEntry>,
     selected: LocalDate,
     today: LocalDate,
+    dayInWeek: (page: Int) -> LocalDate,
     onSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pageHeights = remember { mutableStateMapOf<Int, Int>() }
+    val isCollapsed = collapse.isCollapsed
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -91,23 +111,33 @@ fun MonthGrid(
     ) {
         Column(Modifier.padding(top = 10.dp, bottom = 6.dp)) {
             WeekdayHeader(Modifier.padding(horizontal = 8.dp))
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.heightBetweenPages(pagerState, pageHeights),
-                verticalAlignment = Alignment.Top
-            ) { page ->
-                val month = monthOnPage(page)
-                val weeks = remember(month, entries) { layoutMonth(month, entries) }
-                val shownWeeks =
-                    remember(month, shownEntries) { layoutMonth(month, shownEntries) }
-                Column(
-                    Modifier
-                        .wrapContentHeight(Alignment.Top, unbounded = true)
-                        .onSizeChanged { pageHeights[page] = it.height }
-                        .padding(horizontal = 8.dp)
-                ) {
-                    for ((week, shownWeek) in weeks zip shownWeeks) {
-                        WeekRow(shownWeek, week.bars, month, selected, today, onSelect)
+            Box {
+                // Stays measured underneath the weeks, so it can open again from where they are.
+                HorizontalPager(
+                    state = months,
+                    modifier = Modifier
+                        .then(if (isCollapsed) Modifier.clearAndSetSemantics { } else Modifier)
+                        .clipToBounds()
+                        .then(if (isCollapsed) Modifier.takeNoHeight() else Modifier)
+                        .heightBetweenPages(months, collapse::visibleHeightOn),
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    MonthPage(page, collapse, entries, shownEntries, selected, today, onSelect)
+                }
+                if (isCollapsed) {
+                    HorizontalPager(weeks) { page ->
+                        val monday = mondayOnPage(page)
+                        WeekDays(
+                            week = remember(monday, shownEntries) { layoutWeek(monday, shownEntries) },
+                            month = YearMonth.from(dayInWeek(page)),
+                            selected = selected,
+                            today = today,
+                            dotsAlpha = { 1f },
+                            onSelect = onSelect,
+                            modifier = Modifier
+                                .height(CollapsedWeekHeight)
+                                .padding(horizontal = 8.dp)
+                        )
                     }
                 }
             }
@@ -115,14 +145,82 @@ fun MonthGrid(
     }
 }
 
+/** A month whose weeks scroll away behind the picked day's, which stops at the top. */
+@Composable
+private fun MonthPage(
+    page: Int,
+    collapse: CalendarCollapse,
+    entries: List<CalendarEntry>,
+    shownEntries: List<CalendarEntry>,
+    selected: LocalDate,
+    today: LocalDate,
+    onSelect: (LocalDate) -> Unit
+) {
+    val month = monthOnPage(page)
+    val weeks = remember(month, entries) { layoutMonth(month, entries) }
+    val shownWeeks = remember(month, shownEntries) { layoutMonth(month, shownEntries) }
+
+    Column(
+        Modifier
+            .wrapContentHeight(Alignment.Top, unbounded = true)
+            .onSizeChanged { collapse.monthHeights[page] = it.height }
+            .padding(horizontal = 8.dp)
+    ) {
+        for ((week, shownWeek) in weeks zip shownWeeks) {
+            val scrollModifier = if (selected in week.days) {
+                Modifier
+                    .zIndex(1f)
+                    .onPlaced {
+                        collapse.pickedWeekTops[page] = it.positionInParent().y.roundToInt()
+                    }
+                    .offset {
+                        val top = collapse.pickedWeekTops[page] ?: 0
+                        IntOffset(0, -minOf(collapse.scrolledOn(page).toInt(), top))
+                    }
+                    .coverDownTo(CollapsedWeekHeight, collapse, MaterialTheme.colorScheme.surfaceBright)
+            } else {
+                Modifier.offset { IntOffset(0, -collapse.scrolledOn(page).toInt()) }
+            }
+            WeekRow(
+                week = shownWeek,
+                allBars = week.bars,
+                month = month,
+                selected = selected,
+                today = today,
+                collapsedFraction = { collapse.fraction },
+                onSelect = onSelect,
+                modifier = scrollModifier
+            )
+        }
+    }
+}
+
+/** Hides the weeks passing behind this one, over a height that shrinks to [collapsedHeight]. */
+private fun Modifier.coverDownTo(
+    collapsedHeight: Dp,
+    collapse: CalendarCollapse,
+    color: Color
+): Modifier = drawWithContent {
+    val bottom = lerp(size.height, collapsedHeight.toPx(), collapse.fraction)
+    clipRect(bottom = bottom) {
+        drawRect(color)
+        this@drawWithContent.drawContent()
+    }
+}
+
+private fun Modifier.takeNoHeight(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
+
 /** Follows a swipe from one page's height to the next, where a pager alone would jump. */
 private fun Modifier.heightBetweenPages(
     pagerState: PagerState,
-    pageHeights: Map<Int, Int>
+    heightOf: (page: Int) -> Int?
 ): Modifier = layout { measurable, constraints ->
     val offset = pagerState.currentPageOffsetFraction
-    val current = pageHeights[pagerState.currentPage]
-    val neighbour = pageHeights[pagerState.currentPage + offset.sign.toInt()]
+    val current = heightOf(pagerState.currentPage)
+    val neighbour = heightOf(pagerState.currentPage + offset.sign.toInt())
     val placeable = measurable.measure(
         if (current == null) constraints
         else constraints.copy(
@@ -156,7 +254,9 @@ private fun WeekRow(
     month: YearMonth,
     selected: LocalDate,
     today: LocalDate,
-    onSelect: (LocalDate) -> Unit
+    collapsedFraction: () -> Float,
+    onSelect: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val barHeight = with(LocalDensity.current) { 18.sp.toDp() }
     val shownBars = week.bars.associateBy { it.entry.key }
@@ -170,26 +270,23 @@ private fun WeekRow(
         label = "week height"
     )
 
-    Box(Modifier.height(height)) {
-        Row {
-            for (day in week.days) {
-                val isDayOff = week.bars.any { it.entry.isDayOff && day in it.entry.start..it.entry.end }
-                DayCell(
-                    day = day,
-                    isSelected = day == selected,
-                    isToday = day == today,
-                    isDayOff = isDayOff,
-                    isInMonth = YearMonth.from(day) == month,
-                    onClick = { onSelect(day) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
-        }
+    Box(modifier.height(height)) {
+        WeekDays(
+            week = week,
+            month = month,
+            selected = selected,
+            today = today,
+            dotsAlpha = { (2 * collapsedFraction() - 1f).coerceAtLeast(0f) },
+            onSelect = onSelect
+        )
         Box(
             Modifier
                 .padding(top = DayHeight + DayGap)
+                .graphicsLayer {
+                    alpha = (1f - 2 * collapsedFraction()).coerceAtLeast(0f)
+                    // Bars overflow this box, and an offscreen layer would cut them off.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
                 .clearAndSetSemantics { }
         ) {
             for (bar in allBars) {
@@ -210,12 +307,42 @@ private fun WeekRow(
 }
 
 @Composable
+private fun WeekDays(
+    week: MonthWeek,
+    month: YearMonth,
+    selected: LocalDate,
+    today: LocalDate,
+    dotsAlpha: () -> Float,
+    onSelect: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier) {
+        for (day in week.days) {
+            val events = week.bars.map { it.entry }.filter { day in it.start..it.end }
+            DayCell(
+                day = day,
+                isSelected = day == selected,
+                isToday = day == today,
+                kinds = events.map { it.kind }.sorted(),
+                isInMonth = YearMonth.from(day) == month,
+                dotsAlpha = dotsAlpha,
+                onClick = { onSelect(day) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+        }
+    }
+}
+
+@Composable
 private fun DayCell(
     day: LocalDate,
     isSelected: Boolean,
     isToday: Boolean,
-    isDayOff: Boolean,
+    kinds: List<EventKind>,
     isInMonth: Boolean,
+    dotsAlpha: () -> Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -235,7 +362,7 @@ private fun DayCell(
         targetValue = when {
             isSelected -> scheme.onPrimary
             isToday -> scheme.onPrimaryContainer
-            isDayOff -> scheme.tertiary
+            EventKind.DayOff in kinds -> scheme.tertiary
             isInMonth -> scheme.onSurface
             else -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
         },
@@ -274,6 +401,16 @@ private fun DayCell(
                 fontSize = 18.sp,
                 fontWeight = if (isInMonth || isMarked) FontWeight.ExtraBold else FontWeight.Medium
             )
+        }
+        Row(
+            modifier = Modifier
+                .padding(top = DayHeight + DayGap)
+                .graphicsLayer { alpha = dotsAlpha() },
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            for (kind in kinds.take(MaxDots)) {
+                Box(Modifier.size(DotSize).background(kind.colors.accent, CircleShape))
+            }
         }
     }
 }

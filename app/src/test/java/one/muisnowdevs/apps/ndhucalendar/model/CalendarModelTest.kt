@@ -87,6 +87,16 @@ class CalendarModelTest {
     }
 
     @Test
+    fun everyDayOfAWeekIsOnThePageOfItsMonday() {
+        val monday = LocalDate.of(2026, 12, 28)
+        val page = weekPageOf(monday)
+
+        assertEquals(monday, mondayOnPage(page))
+        assertEquals(page, weekPageOf(LocalDate.of(2027, 1, 3)))
+        assertEquals(page + 1, weekPageOf(LocalDate.of(2027, 1, 4)))
+    }
+
+    @Test
     fun monthBarsBreakAtWeekEndsAndNeverOverlapInALane() {
         val long = entry("long", LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 9))
         val overlapping = entry("overlapping", LocalDate.of(2026, 12, 9))

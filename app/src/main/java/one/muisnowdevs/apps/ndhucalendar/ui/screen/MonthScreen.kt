@@ -1,11 +1,23 @@
 package one.muisnowdevs.apps.ndhucalendar.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,10 +30,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
@@ -29,24 +43,30 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import one.muisnowdevs.apps.ndhucalendar.R
 import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
 import one.muisnowdevs.apps.ndhucalendar.model.MonthPageCount
+import one.muisnowdevs.apps.ndhucalendar.model.WeekPageCount
 import one.muisnowdevs.apps.ndhucalendar.model.entriesOn
+import one.muisnowdevs.apps.ndhucalendar.model.mondayOnPage
 import one.muisnowdevs.apps.ndhucalendar.model.monthOnPage
 import one.muisnowdevs.apps.ndhucalendar.model.pageOf
+import one.muisnowdevs.apps.ndhucalendar.model.weekPageOf
 import one.muisnowdevs.apps.ndhucalendar.ui.component.AgendaRow
 import one.muisnowdevs.apps.ndhucalendar.ui.component.CategoryFilterSheet
-import one.muisnowdevs.apps.ndhucalendar.ui.component.EmptyText
 import one.muisnowdevs.apps.ndhucalendar.ui.component.MonthGrid
 import one.muisnowdevs.apps.ndhucalendar.ui.component.MonthHeader
+import one.muisnowdevs.apps.ndhucalendar.ui.component.NoEvents
 import one.muisnowdevs.apps.ndhucalendar.ui.component.SectionTitle
+import one.muisnowdevs.apps.ndhucalendar.ui.component.rememberCalendarCollapse
 import one.muisnowdevs.apps.ndhucalendar.ui.component.shortDateText
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.TopLevelRoute
 import uniffi.ndhucal.Category
 
-/** A month of events, past ones included, with the picked day's agenda underneath. */
+/**
+ * A month of events, past ones included, with the picked day's agenda underneath. Scrolling down
+ * leaves only that day's week, which then takes the month's place in being swiped.
+ */
 @Composable
 fun MonthScreen(
     state: CalendarState,
@@ -62,36 +82,54 @@ fun MonthScreen(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val pageSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val pagerState = rememberPagerState(pageOf(YearMonth.from(state.today))) { MonthPageCount }
+    val months = rememberPagerState(pageOf(YearMonth.from(state.today))) { MonthPageCount }
+    val weeks = rememberPagerState(weekPageOf(state.today)) { WeekPageCount }
+    val collapse = rememberCalendarCollapse(months)
+    val listState = rememberLazyListState()
+
+    fun select(day: LocalDate) {
+        selectedDay = day
+        if (collapse.isCollapsed) months.requestScrollToPage(pageOf(YearMonth.from(day)))
+        else weeks.requestScrollToPage(weekPageOf(day))
+        listState.requestScrollToItem(0)
+    }
 
     var jump by remember { mutableStateOf<Job?>(null) }
     fun showDay(day: LocalDate) {
-        selectedDay = day
-        val page = pageOf(YearMonth.from(day))
-        jump = scope.launch { pagerState.animateScrollToPage(page, animationSpec = pageSpec) }
-    }
-
-    fun firstDayShown(month: YearMonth) =
-        if (month == YearMonth.from(today)) today else month.atDay(1)
-
-    // A swipe lands on a month the picked day is not in; everything else picks the day first.
-    LaunchedEffect(pagerState) {
-        snapshotFlow { monthOnPage(pagerState.settledPage) }.collect { month ->
-            if (month != YearMonth.from(selectedDay)) selectedDay = firstDayShown(month)
-        }
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.drop(1).collect {
-            val isSwiping = jump?.isActive != true
-            if (isSwiping) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        select(day)
+        jump = scope.launch {
+            if (collapse.isCollapsed) weeks.animateScrollToPage(weekPageOf(day), animationSpec = pageSpec)
+            else months.animateScrollToPage(pageOf(YearMonth.from(day)), animationSpec = pageSpec)
         }
     }
 
-    val listState = rememberLazyListState()
+    fun dayInMonth(month: YearMonth) = when (month) {
+        YearMonth.from(selectedDay) -> selectedDay
+        YearMonth.from(today) -> today
+        else -> month.atDay(1)
+    }
+
+    fun dayInWeek(page: Int) = when (page) {
+        weekPageOf(selectedDay) -> selectedDay
+        weekPageOf(today) -> today
+        else -> mondayOnPage(page)
+    }
+
+    // A swipe lands on a page the picked day is not on; everything else picks the day first.
+    val isJumping = { jump?.isActive == true }
+    SwipeEffect(months, isJumping) { page ->
+        val day = dayInMonth(monthOnPage(page))
+        if (day != selectedDay) select(day)
+    }
+    SwipeEffect(weeks, isJumping) { page ->
+        val day = dayInWeek(page)
+        if (day != selectedDay) select(day)
+    }
+
     LaunchedEffect(reselections) {
         reselections.collect {
             showDay(today)
-            listState.animateScrollToItem(0)
+            collapse.expand()
         }
     }
 
@@ -103,28 +141,44 @@ fun MonthScreen(
     }
     val agenda = remember(shownEntries, selectedDay) { entriesOn(shownEntries, selectedDay) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = tabContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    val padding = tabContentPadding()
+    Column(
+        modifier
+            .fillMaxSize()
+            .nestedScroll(collapse)
+            .padding(start = 16.dp, top = padding.calculateTopPadding(), end = 16.dp)
     ) {
-        item(key = "month") {
+        Column(
+            Modifier
+                // Scrolls nothing itself, but lets a drag on the calendar reach the collapse too.
+                .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+                .wrapContentHeight(Alignment.Top, unbounded = true)
+        ) {
+            val month =
+                if (collapse.isCollapsed) YearMonth.from(dayInWeek(weeks.targetPage))
+                else monthOnPage(months.targetPage)
             MonthHeader(
-                month = monthOnPage(pagerState.targetPage),
-                onMonthChange = { showDay(firstDayShown(it)) },
+                month = month,
+                isWeekly = collapse.isCollapsed,
+                onStep = { step ->
+                    showDay(
+                        if (collapse.isCollapsed) dayInWeek(weeks.targetPage + step)
+                        else dayInMonth(monthOnPage(months.targetPage + step))
+                    )
+                },
                 isFiltered = selectedCategories.isNotEmpty(),
                 onOpenFilter = { isFilterOpen = true },
                 modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)
             )
-        }
-        item(key = "grid") {
             MonthGrid(
-                pagerState = pagerState,
+                months = months,
+                weeks = weeks,
+                collapse = collapse,
                 entries = state.entries,
                 shownEntries = shownEntries,
                 selected = selectedDay,
                 today = today,
+                dayInWeek = ::dayInWeek,
                 onSelect = { day ->
                     if (day != selectedDay) {
                         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -133,26 +187,14 @@ fun MonthScreen(
                 }
             )
         }
-        item(key = "day") { SectionTitle(shortDateText(selectedDay)) }
-        if (agenda.isEmpty()) {
-            item(key = "empty") {
-                EmptyText(
-                    text = stringResource(R.string.no_events),
-                    modifier = Modifier.animateItem(placementSpec = null)
-                )
-            }
-        }
-        itemsIndexed(agenda, key = { _, entry -> entry.key }) { index, entry ->
-            AgendaRow(
-                entry = entry,
-                route = EventRoute(TopLevelRoute.Month, entry.key),
-                index = index,
-                count = agenda.size,
-                onClick = { onOpenEvent(entry) },
-                // Placement stays unanimated: chasing the grid as it resizes would trail behind it.
-                modifier = Modifier.animateItem(placementSpec = null)
-            )
-        }
+        DayAgenda(
+            day = selectedDay,
+            entries = agenda,
+            listState = listState,
+            bottomPadding = padding.calculateBottomPadding(),
+            onOpenEvent = onOpenEvent,
+            modifier = Modifier.weight(1f)
+        )
     }
 
     if (isFilterOpen) {
@@ -162,5 +204,56 @@ fun MonthScreen(
             onApply = { selectedCategories = it },
             onDismissRequest = { isFilterOpen = false }
         )
+    }
+}
+
+@Composable
+private fun DayAgenda(
+    day: LocalDate,
+    entries: List<CalendarEntry>,
+    listState: LazyListState,
+    bottomPadding: Dp,
+    onOpenEvent: (CalendarEntry) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item(key = "day") { SectionTitle(shortDateText(day)) }
+            itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+                AgendaRow(
+                    entry = entry,
+                    route = EventRoute(TopLevelRoute.Month, entry.key),
+                    index = index,
+                    count = entries.size,
+                    onClick = { onOpenEvent(entry) },
+                    modifier = Modifier.animateItem()
+                )
+            }
+        }
+        AnimatedVisibility(entries.isEmpty(), enter = fadeIn(), exit = fadeOut()) {
+            NoEvents(Modifier.padding(top = 64.dp, bottom = bottomPadding))
+        }
+    }
+}
+
+/** Ticks as a swipe carries [pagerState] halfway onto another page, then reports where it ends. */
+@Composable
+private fun SwipeEffect(pagerState: PagerState, isJumping: () -> Boolean, onSettle: (Int) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val currentOnSettle by rememberUpdatedState(onSettle)
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { currentOnSettle(it) }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.drop(1).collect {
+            val isSwiping = pagerState.isScrollInProgress && !isJumping()
+            if (isSwiping) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
     }
 }

@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,16 +73,19 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Centred in the space it is given, or running off the bottom where that is too short for it. */
 @Composable
-fun EmptyText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+fun NoEvents(modifier: Modifier = Modifier) {
+    EmptyState(
+        icon = Icons.Rounded.EventAvailable,
+        text = stringResource(R.string.no_events),
+        modifier = modifier
+            .fillMaxSize()
+            .wrapContentHeight({ size, space -> maxOf((space - size) / 2, 0) }, unbounded = true)
     )
 }
 
-/** Fills in for a whole screen that has nothing to list. */
+/** Fills in for a list with nothing in it. */
 @Composable
 fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
     Column(
