@@ -25,10 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -38,6 +41,9 @@ import one.muisnowdevs.apps.ndhucalendar.model.kind
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 import one.muisnowdevs.apps.ndhucalendar.ui.theme.Corners
+
+private val PaneButtonMargin = 8.dp
+private val WideButtonSize = DpSize(64.dp, 48.dp)
 
 /** The top of an event's page: its countdown writ large, over the dates it runs between. */
 @Composable
@@ -52,7 +58,7 @@ fun EventHeader(
 ) {
     val colors = entry.kind.colors
     val turn = arrivalTurn(entry.kind.symmetricTurn)
-    val buttonMargin = if (LocalWindowLayout.current.hasTwoPanes) 8.dp else 16.dp
+    val buttonMargin = if (LocalWindowLayout.current.hasTwoPanes) PaneButtonMargin else 16.dp
     StatusBarIconsOver(colors.tile)
 
     Surface(
@@ -93,10 +99,14 @@ fun EventHeader(
 
 @Composable
 private fun BackButton(onClick: () -> Unit) {
+    val paneCorner = cornerInsidePane()
     FilledIconButton(
         onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
-        modifier = Modifier.size(48.dp),
+        shapes = IconButtonDefaults.shapes(
+            shape = paneButtonShape(24.dp, topStart = paneCorner),
+            pressedShape = paneButtonShape(12.dp, topStart = paneCorner)
+        ),
+        modifier = Modifier.size(if (paneCorner == null) DpSize(48.dp, 48.dp) else WideButtonSize),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceBright,
             contentColor = MaterialTheme.colorScheme.onSurface
@@ -116,6 +126,7 @@ private fun FavoriteToggle(
     colors: EventColors
 ) {
     val haptics = LocalHapticFeedback.current
+    val paneCorner = cornerInsidePane()
     FilledIconToggleButton(
         checked = isFavorite,
         onCheckedChange = {
@@ -123,11 +134,11 @@ private fun FavoriteToggle(
             onFavoriteChange(it)
         },
         shapes = IconButtonDefaults.toggleableShapes(
-            shape = RoundedCornerShape(24.dp),
-            pressedShape = RoundedCornerShape(12.dp),
-            checkedShape = RoundedCornerShape(16.dp)
+            shape = paneButtonShape(24.dp, topEnd = paneCorner),
+            pressedShape = paneButtonShape(12.dp, topEnd = paneCorner),
+            checkedShape = paneButtonShape(16.dp, topEnd = paneCorner)
         ),
-        modifier = Modifier.size(DpSize(64.dp, 48.dp)),
+        modifier = Modifier.size(WideButtonSize),
         colors = IconButtonDefaults.filledIconToggleButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceBright,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -140,6 +151,27 @@ private fun FavoriteToggle(
             contentDescription = stringResource(R.string.favorite)
         )
     }
+}
+
+/** In a pane, the radius that curves about the same centre as its corner, [PaneButtonMargin] further in. */
+@Composable
+private fun cornerInsidePane(): Dp? {
+    if (!LocalWindowLayout.current.hasTwoPanes) return null
+
+    val paneCorner = LocalPageCorners.current.topEnd
+    val radius = with(LocalDensity.current) { paneCorner.toPx(Size.Zero, this).toDp() }
+    return (radius - PaneButtonMargin).coerceIn(0.dp, WideButtonSize.height)
+}
+
+/** Rounded by [radius], but for a given top corner and what that leaves for the one below it. */
+private fun paneButtonShape(radius: Dp, topStart: Dp? = null, topEnd: Dp? = null): RoundedCornerShape {
+    fun below(top: Dp?) = minOf(radius, WideButtonSize.height - (top ?: radius))
+    return RoundedCornerShape(
+        topStart = topStart ?: radius,
+        topEnd = topEnd ?: radius,
+        bottomEnd = below(topEnd),
+        bottomStart = below(topStart)
+    )
 }
 
 /** The event's dates, with the one being counted to picked out in the shape's own colour. */

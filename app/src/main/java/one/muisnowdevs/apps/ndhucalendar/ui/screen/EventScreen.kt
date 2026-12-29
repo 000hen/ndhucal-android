@@ -51,8 +51,13 @@ fun EventScreen(
             EventFacts(
                 entry = entry,
                 modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                    .then(if (isInPane) Modifier else Modifier.navigationBarsPadding())
+                    .padding(
+                        start = 16.dp,
+                        top = 20.dp,
+                        end = 16.dp,
+                        bottom = if (isInPane) 16.dp else 20.dp
+                    )
             )
         }
     }
