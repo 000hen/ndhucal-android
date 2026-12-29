@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -133,7 +134,11 @@ private fun Modifier.eventBounds(
             resizeMode = ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
             zIndexInOverlay = zIndex,
             clipInOverlayDuringTransition = OverlayClip(shape)
-        )
+        ).drawWithContent {
+            // The overlay can draw a page nested in other layers before it has the page's clip.
+            val isUnopenedPage = whenVisible == 1f && openness.value == 0f
+            if (!isUnopenedPage) drawContent()
+        }
     }
 }
 
