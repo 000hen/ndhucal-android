@@ -20,6 +20,7 @@ class CalendarModelTest {
     ) = CalendarEntry(
         key = title,
         title = title,
+        englishTitle = title,
         start = start,
         end = end,
         category = Category.OTHER,

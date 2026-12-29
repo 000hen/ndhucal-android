@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -34,6 +35,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import one.muisnowdevs.apps.ndhucalendar.EventFavorite
+import one.muisnowdevs.apps.ndhucalendar.R
 import one.muisnowdevs.apps.ndhucalendar.ui.component.AppNavigationBar
 import one.muisnowdevs.apps.ndhucalendar.ui.component.EventTransitions
 import one.muisnowdevs.apps.ndhucalendar.ui.component.LocalEventTransitions
@@ -62,10 +64,14 @@ fun CalendarApp(viewModel: CalendarViewModel = viewModel()) {
     val context = LocalContext.current
     val favorites = remember(context) { EventFavorite.getInstance(context) }
 
-    val entries by viewModel.entries.collectAsState()
+    val loadedEntries by viewModel.entries.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val favoriteKeys by favorites.favorites.collectAsState()
+    val usesChineseTitles = booleanResource(R.bool.uses_chinese_titles)
+    val entries = remember(loadedEntries, usesChineseTitles) {
+        if (usesChineseTitles) loadedEntries else loadedEntries.map { it.copy(title = it.englishTitle) }
+    }
     // Taken again on every load, so a refresh after midnight moves "today" along with it.
     val today = remember(entries) { LocalDate.now() }
 

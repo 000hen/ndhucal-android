@@ -1,8 +1,8 @@
 package one.muisnowdevs.apps.ndhucalendar.model
 
+import one.muisnowdevs.apps.ndhucalendar.source.TranslatedEvent
 import uniffi.ndhucal.CalendarDate
 import uniffi.ndhucal.Category
-import uniffi.ndhucal.Event
 import uniffi.ndhucal.Subcategory
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -15,6 +15,7 @@ enum class EventKind { Important, DayOff, Normal }
 data class CalendarEntry(
     val key: String,
     val title: String,
+    val englishTitle: String,
     val start: LocalDate,
     val end: LocalDate,
     val category: Category,
@@ -53,18 +54,20 @@ val CalendarEntry.kind: EventKind
     }
 
 fun CalendarDate.toLocalDate(): LocalDate = LocalDate.of(year, month.toInt(), day.toInt())
-fun Event.toEntry(): CalendarEntry {
-    val startDate = start.toLocalDate()
-    val endDate = end.toLocalDate()
+
+fun TranslatedEvent.toEntry(): CalendarEntry {
+    val startDate = event.start.toLocalDate()
+    val endDate = event.end.toLocalDate()
 
     return CalendarEntry(
-        key = "$startDate/$endDate/$source/$title",
-        title = title,
+        key = "$startDate/$endDate/${event.source}/${event.title}",
+        title = event.title,
+        englishTitle = englishTitle,
         start = startDate,
         end = endDate,
-        category = category,
-        subcategory = subcategory,
-        isImportant = subcategory.isImportant(),
-        source = source,
+        category = event.category,
+        subcategory = event.subcategory,
+        isImportant = event.subcategory.isImportant(),
+        source = event.source,
     )
 }
