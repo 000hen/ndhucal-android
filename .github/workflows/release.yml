@@ -188,7 +188,7 @@ jobs:
                 "$source_apk"
             )"
             apk_signer_digest="$(
-              awk -F': ' '/certificate SHA-256 digest:/ { print $2; exit }' \
+              awk '/certificate SHA-256 digest:/ { print $NF; exit }' \
                 <<< "$verify_output"
             )"
             if [[ -z "$apk_signer_digest" ]]; then
