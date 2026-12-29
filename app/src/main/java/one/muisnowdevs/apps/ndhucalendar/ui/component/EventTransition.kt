@@ -10,6 +10,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SharedTransitionScope.ResizeMode
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
@@ -186,17 +188,19 @@ fun Modifier.eventShapeBounds(route: EventRoute): Modifier {
 /** Degrees to turn a shape by, winding up as its screen arrives and on again as it leaves. */
 @Composable
 fun arrivalTurn(turn: Float): State<Float> {
-    val spatialSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    return LocalNavAnimatedContentScope.current.transition.animateFloat(
-        transitionSpec = { spatialSpec },
-        label = "shape turn"
-    ) {
-        when (it) {
-            EnterExitState.PreEnter -> -turn
-            EnterExitState.Visible -> 0f
-            EnterExitState.PostExit -> turn
-        }
+    fun turnIn(state: EnterExitState) = when (state) {
+        EnterExitState.PreEnter -> -turn
+        EnterExitState.Visible -> 0f
+        EnterExitState.PostExit -> turn
     }
+
+    val spatialSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    val transition = LocalNavAnimatedContentScope.current.transition
+    val target = turnIn(transition.targetState)
+    // Within the transition, its long tail would have to rewind before a quick way back shows.
+    val animation = remember { Animatable(turnIn(transition.currentState)) }
+    LaunchedEffect(target) { animation.animateTo(target, spatialSpec) }
+    return animation.asState()
 }
 
 /** Swaps one screen or page for another that it has no element in common with. */
