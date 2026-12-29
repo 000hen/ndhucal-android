@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,6 +69,8 @@ import one.muisnowdevs.apps.ndhucalendar.ui.navigation.TopLevelRoute
 import uniffi.ndhucal.Category
 
 private val AgendaPaneWidth = 360.dp
+// A lazy list needs a limit inside the pane, which scrolls as a whole and so sets none.
+private val LongestAgendaHeight = 10_000.dp
 
 /**
  * A month of events, past ones included, with the picked day's agenda underneath. Scrolling down
@@ -94,12 +98,14 @@ fun MonthScreen(
     val weeks = rememberPagerState(weekPageOf(state.today)) { WeekPageCount }
     val collapse = rememberCalendarCollapse(months)
     val listState = rememberLazyListState()
+    val agendaScroll = rememberScrollState()
 
     fun select(day: LocalDate) {
         selectedDay = day
         if (collapse.isCollapsed) months.requestScrollToPage(pageOf(YearMonth.from(day)))
         else weeks.requestScrollToPage(weekPageOf(day))
         listState.requestScrollToItem(0)
+        scope.launch { agendaScroll.scrollTo(0) }
         onCloseEvent()
     }
 
@@ -165,6 +171,7 @@ fun MonthScreen(
             )
         },
         modifier = modifier,
+        emptyPaneScroll = agendaScroll,
         paneWidth = AgendaPaneWidth,
         holdsCards = true
     ) {
@@ -251,9 +258,9 @@ private fun DayAgenda(
     onOpenEvent: (CalendarEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier) {
+    Box(modifier, propagateMinConstraints = true) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().heightIn(max = LongestAgendaHeight),
             state = listState,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(2.dp)

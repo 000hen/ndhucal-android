@@ -6,24 +6,28 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -42,6 +46,7 @@ private val PaneMargin = 8.dp
 fun WithEventPane(
     emptyPane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    emptyPaneScroll: ScrollState = rememberScrollState(),
     paneWidth: Dp? = null,
     holdsCards: Boolean = false,
     content: @Composable () -> Unit
@@ -57,54 +62,62 @@ fun WithEventPane(
         }
         EventPane(
             emptyPane = emptyPane,
+            emptyPaneScroll = emptyPaneScroll,
             holdsCards = holdsCards,
             modifier = if (paneWidth == null) Modifier.weight(1f) else Modifier.width(paneWidth)
         )
     }
 }
 
+/** Each content brings its own panel, at least as tall as the window, that scrolls away whole. */
 @Composable
 private fun EventPane(
     emptyPane: @Composable () -> Unit,
+    emptyPaneScroll: ScrollState,
     holdsCards: Boolean,
     modifier: Modifier = Modifier
 ) {
     val corners = Corners.inside(screenCornerRadius(), PaneMargin)
     val switch = switchTransition()
 
-    Surface(
-        modifier = modifier
-            .fillMaxHeight()
-            .windowInsetsPadding(
-                WindowInsets.statusBars
-                    .union(WindowInsets.tappableElement)
-                    .only(WindowInsetsSides.Vertical)
-            )
-            .padding(top = PaneMargin, end = PaneMargin, bottom = PaneMargin),
-        shape = corners,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        AnimatedContent(
-            targetState = LocalOpenPage.current,
-            transitionSpec = {
-                when {
-                    !holdsCards -> switch
-                    targetState != null ->
-                        fadeIn() togetherWith ExitTransition.KeepUntilTransitionsFinished
+    AnimatedContent(
+        targetState = LocalOpenPage.current,
+        modifier = modifier.fillMaxHeight(),
+        transitionSpec = {
+            when {
+                !holdsCards ->
+                    switch.targetContentEnter togetherWith ExitTransition.KeepUntilTransitionsFinished
 
-                    else -> (EnterTransition.None togetherWith fadeOut())
-                        .apply { targetContentZIndex = -1f }
-                }
-            },
-            contentKey = { it?.contentKey },
-            label = "event pane"
-        ) { page ->
-            CompositionLocalProvider(
-                LocalNavAnimatedContentScope provides this,
-                LocalPageCorners provides corners,
-                LocalOpenPage provides null
+                targetState != null ->
+                    fadeIn() togetherWith ExitTransition.KeepUntilTransitionsFinished
+
+                else -> (EnterTransition.None togetherWith fadeOut())
+                    .apply { targetContentZIndex = -1f }
+            }
+        },
+        contentKey = { it?.contentKey },
+        label = "event pane"
+    ) { page ->
+        CompositionLocalProvider(
+            LocalNavAnimatedContentScope provides this,
+            LocalPageCorners provides corners,
+            LocalOpenPage provides null
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(if (page == null) emptyPaneScroll else rememberScrollState())
+                    .windowInsetsPadding(
+                        WindowInsets.statusBars
+                            .union(WindowInsets.navigationBars)
+                            .only(WindowInsetsSides.Vertical)
+                    )
+                    .padding(top = PaneMargin, end = PaneMargin, bottom = PaneMargin)
+                    .clip(corners),
+                propagateMinConstraints = true
             ) {
-                if (page == null) emptyPane() else page.Content()
+                if (page != null) page.Content()
+                else Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, content = emptyPane)
             }
         }
     }

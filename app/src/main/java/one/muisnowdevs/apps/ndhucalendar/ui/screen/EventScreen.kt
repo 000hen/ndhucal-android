@@ -45,7 +45,7 @@ fun EventScreen(
         Column(
             Modifier
                 .eventPageFade()
-                .verticalScroll(rememberScrollState())
+                .then(if (isInPane) Modifier else Modifier.verticalScroll(rememberScrollState()))
         ) {
             EventHeader(entry, today, route, isFavorite, onFavoriteChange, onBack)
             EventFacts(
