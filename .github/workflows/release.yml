@@ -1,4 +1,4 @@
-name: Build release APKs
+name: Build release APKs and AAB
 
 on:
   release:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build, verify, and upload APKs
+    name: Build, verify, and upload APKs and AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -95,7 +95,7 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Build signed release APKs
+      - name: Build signed release APKs and AAB
         shell: bash
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release-signing.keystore
@@ -103,7 +103,11 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         # Signing passwords are build-model inputs, so do not serialize them into a configuration cache.
-        run: bash ./gradlew --no-daemon --no-configuration-cache -PreleasePerAbi=true clean assembleRelease
+        # The AAB is built separately because ABI splits apply only to APKs.
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon --no-configuration-cache -PreleasePerAbi=true clean assembleRelease
+          bash ./gradlew --no-daemon --no-configuration-cache bundleRelease
 
       - name: Remove signing key
         if: ${{ always() }}
@@ -213,19 +217,51 @@ jobs:
             echo "Verified ${asset_name}."
           done
 
+          source_aab="app/build/outputs/bundle/release/app-release.aab"
+          test -f "$source_aab"
+
+          aab_verify_output="$(jarsigner -verify "$source_aab")"
+          if ! grep -q '^jar verified\.' <<< "$aab_verify_output"; then
+            echo "The release AAB is not signed." >&2
+            exit 1
+          fi
+
+          aab_signer_digest="$(
+            keytool -printcert -jarfile "$source_aab" |
+              awk '$1 == "SHA256:" && !digest { digest = $2 } END { gsub(":", "", digest); print tolower(digest) }'
+          )"
+          if [[ "$aab_signer_digest" != "$signer_digest" ]]; then
+            echo "The release AAB is not signed by the same certificate as the APKs." >&2
+            exit 1
+          fi
+
+          aab_abis="$(
+            unzip -Z1 "$source_aab" |
+              awk -F/ '$1 == "base" && $2 == "lib" && $4 == "libndhucal.so" { print $3 }' |
+              LC_ALL=C sort -u
+          )"
+          if [[ "$aab_abis" != "$expected_abis_sorted" ]]; then
+            echo "The release AAB does not contain the Rust library for exactly the required ABIs." >&2
+            exit 1
+          fi
+
+          cp -- "$source_aab" "${asset_dir}/ndhucalendar.aab"
+          echo "Verified ndhucalendar.aab."
+
           (
             cd "$asset_dir"
             sha256sum \
               ndhucalendar-arm64-v8a.apk \
               ndhucalendar-armeabi-v7a.apk \
               ndhucalendar-x86.apk \
-              ndhucalendar-x86_64.apk > SHA256SUMS.txt
+              ndhucalendar-x86_64.apk \
+              ndhucalendar.aab > SHA256SUMS.txt
             sha256sum --check SHA256SUMS.txt
           )
 
           echo "directory=${asset_dir}" >> "$GITHUB_OUTPUT"
 
-      - name: Attach APKs and checksums to the release
+      - name: Attach APKs, AAB, and checksums to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -238,6 +274,7 @@ jobs:
             "$RELEASE_ASSET_DIR/ndhucalendar-armeabi-v7a.apk" \
             "$RELEASE_ASSET_DIR/ndhucalendar-x86.apk" \
             "$RELEASE_ASSET_DIR/ndhucalendar-x86_64.apk" \
+            "$RELEASE_ASSET_DIR/ndhucalendar.aab" \
             "$RELEASE_ASSET_DIR/SHA256SUMS.txt" \
             --clobber \
             --repo "$GITHUB_REPOSITORY"

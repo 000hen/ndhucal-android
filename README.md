@@ -1,17 +1,16 @@
 # 東華日曆
 
-本專案是一款瀏覽國立東華大學行事曆的 Android 應用程式。
+東華日曆是一款 Android 應用程式，讓你快速掌握國立東華大學行事曆上正在進行與即將到來的行程，
+例如選課、考試、繳費與放假。
 
-應用程式會依開始日期將行程分組，每組上方顯示日期與相對時間（例如「3 天後」），啟動時自動
-捲動至今天之後的第一個行程。點選行程即可查看分類、類型、日期、天數、狀態與來源；國定假日與
-寒暑假會以不同色彩標示，已結束的行程則會淡化。
+- **現在**：顯示目前是學期第幾週、最迫近的行程，以及其他進行中與接下來的行程，並倒數剩餘天數。
+- **月曆**：以月或週檢視行程，點選日期可查看當天的安排，也可依分類篩選。
+- **收藏**：集中查看你標記的行程，由近到遠排列。
 
-向左或向右滑動行程可將其加入收藏；按下應用程式列左側的星號可只顯示收藏的行程，右側的篩選
-按鈕則可依分類篩選。下拉可重新載入，載入失敗時也能重試並查看錯誤詳細資訊。
+行事曆會快取在裝置上，離線時仍可查看上次載入的內容。介面與行程名稱支援中文與英文，版面也會
+配合手機、平板與摺疊裝置調整。
 
-> 行事曆資料擷取自[國立東華大學行事曆](https://sys.ndhu.edu.tw/AA/calendar/)的公開頁面。
-> 該網站並未提供官方 API，因此網站改版可能導致行事曆在未預警的情況下無法載入。本應用程式
-> 並非東華大學官方軟體，僅供便利查閱；需要確認資料正確性時，請以學校公告為準。
+> 資料來自[國立東華大學行事曆](https://sys.ndhu.edu.tw/AA/calendar/)。本應用程式並非學校官方軟體，與東華大學無關。
 
 ## 安裝
 
@@ -54,33 +53,10 @@ sdk.dir=/path/to/android/sdk
 ./gradlew installDebug    # 建置並安裝至已連線的裝置
 ```
 
-執行 `./gradlew assembleRelease -PreleasePerAbi=true` 會在 `app/build/outputs/apk/release/`
-下產生四個未簽署、分別適用於不同架構的 APK；若省略該屬性，則產生單一 APK。若要簽署輸出
-檔案，請提供下列四個環境變數，並加上 `--no-configuration-cache` 執行建置：
-
-- `RELEASE_KEYSTORE_FILE`
-- `RELEASE_STORE_PASSWORD`
-- `RELEASE_KEY_ALIAS`
-- `RELEASE_KEY_PASSWORD`
-
 ## 發布
 
-發布 GitHub Release 時，`.github/workflows/release.yml` 會建置並簽署四個 APK、驗證簽章、
-建立 `SHA256SUMS.txt`，並將這五個檔案附加至該版本。請先設定下列儲存庫密鑰：
-
-- `RELEASE_KEYSTORE_BASE64` — 以 Base64 編碼的完整金鑰庫
-- `RELEASE_STORE_PASSWORD`
-- `RELEASE_KEY_ALIAS`
-- `RELEASE_KEY_PASSWORD`
-
-在 PowerShell 中可用以下指令建立 Base64 值：
-
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore"))
-```
-
-每個版本都必須使用相同的簽署憑證；若更新版 APK 使用不同憑證簽署，Android 將拒絕把它安裝為
-既有應用程式的更新。
+發布 GitHub Release 時，GitHub Actions 會自動建置並簽署各架構的 APK 與供上傳 Google Play 的 AAB，
+並附加至該版本。每個版本都必須使用相同的簽署憑證，否則使用者無法直接更新。
 
 ## 授權條款
 
