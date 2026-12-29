@@ -25,7 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import one.muisnowdevs.apps.ndhucalendar.R
 import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
@@ -62,10 +64,11 @@ fun MonthScreen(
     val pageSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val pagerState = rememberPagerState(pageOf(YearMonth.from(state.today))) { MonthPageCount }
 
+    var jump by remember { mutableStateOf<Job?>(null) }
     fun showDay(day: LocalDate) {
         selectedDay = day
         val page = pageOf(YearMonth.from(day))
-        scope.launch { pagerState.animateScrollToPage(page, animationSpec = pageSpec) }
+        jump = scope.launch { pagerState.animateScrollToPage(page, animationSpec = pageSpec) }
     }
 
     fun firstDayShown(month: YearMonth) =
@@ -74,10 +77,13 @@ fun MonthScreen(
     // A swipe lands on a month the picked day is not in; everything else picks the day first.
     LaunchedEffect(pagerState) {
         snapshotFlow { monthOnPage(pagerState.settledPage) }.collect { month ->
-            if (month == YearMonth.from(selectedDay)) return@collect
-
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            selectedDay = firstDayShown(month)
+            if (month != YearMonth.from(selectedDay)) selectedDay = firstDayShown(month)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.drop(1).collect {
+            val isSwiping = jump?.isActive != true
+            if (isSwiping) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
     }
 
