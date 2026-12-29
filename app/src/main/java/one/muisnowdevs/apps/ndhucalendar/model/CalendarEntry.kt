@@ -1,19 +1,16 @@
 package one.muisnowdevs.apps.ndhucalendar.model
 
-import android.icu.text.RelativeDateTimeFormatter
-import android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit
-import android.icu.text.RelativeDateTimeFormatter.Direction
-import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import uniffi.ndhucal.CalendarDate
 import uniffi.ndhucal.Category
 import uniffi.ndhucal.Event
 import uniffi.ndhucal.Subcategory
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 import kotlin.math.abs
 
 enum class EventStatus { Upcoming, Ongoing, Ended }
+
+enum class EventKind { Important, DayOff, Normal }
 
 data class CalendarEntry(
     val key: String,
@@ -32,11 +29,28 @@ data class CalendarEntry(
         today > end -> EventStatus.Ended
         else -> EventStatus.Ongoing
     }
+
+    /** The date an event is counted against: its start until it begins, then its end. */
+    fun countedDateOn(today: LocalDate): LocalDate =
+        if (statusOn(today) == EventStatus.Upcoming) start else end
+
+    fun daysFrom(today: LocalDate): Int =
+        abs(ChronoUnit.DAYS.between(today, countedDateOn(today))).toInt()
+
+    fun progressOn(today: LocalDate): Float =
+        ((ChronoUnit.DAYS.between(start, today) + 1f) / dayCount).coerceIn(0f, 1f)
 }
 
 /** Holidays and breaks: the days with no classes. */
 val CalendarEntry.isDayOff: Boolean
     get() = category == Category.HOLIDAY || category == Category.VACATION
+
+val CalendarEntry.kind: EventKind
+    get() = when {
+        isDayOff -> EventKind.DayOff
+        isImportant -> EventKind.Important
+        else -> EventKind.Normal
+    }
 
 fun CalendarDate.toLocalDate(): LocalDate = LocalDate.of(year, month.toInt(), day.toInt())
 fun Event.toEntry(): CalendarEntry {
@@ -53,46 +67,4 @@ fun Event.toEntry(): CalendarEntry {
         isImportant = subcategory.isImportant(),
         source = source,
     )
-}
-
-fun relativeDayText(date: LocalDate, today: LocalDate): String {
-    // Pinned to the UI's language, since the status line appends Chinese text to this.
-    val formatter = RelativeDateTimeFormatter.getInstance(Locale.TRADITIONAL_CHINESE)
-    val days = ChronoUnit.DAYS.between(today, date)
-
-    val namedDay = when (days) {
-        0L -> Direction.THIS
-        1L -> Direction.NEXT
-        -1L -> Direction.LAST
-        2L -> Direction.NEXT_2
-        -2L -> Direction.LAST_2
-        else -> null
-    }
-    if (namedDay != null) return formatter.format(namedDay, AbsoluteUnit.DAY)
-
-    val distance = abs(days)
-    val (earlier, later) = if (days > 0) today to date else date to today
-    val (quantity, unit) = when {
-        distance < 7 -> distance to RelativeUnit.DAYS
-        distance < 30 -> distance / 7 to RelativeUnit.WEEKS
-        distance < 365 -> ChronoUnit.MONTHS.between(earlier, later)
-            .coerceAtLeast(1) to RelativeUnit.MONTHS
-
-        else -> ChronoUnit.YEARS.between(earlier, later).coerceAtLeast(1) to RelativeUnit.YEARS
-    }
-
-    return formatter.format(
-        quantity.toDouble(),
-        if (days > 0) Direction.NEXT else Direction.LAST,
-        unit
-    )
-}
-
-fun statusText(entry: CalendarEntry, today: LocalDate): String = when (entry.statusOn(today)) {
-    EventStatus.Upcoming -> "${relativeDayText(entry.start, today)}開始"
-    EventStatus.Ongoing ->
-        if (entry.end == today) "進行中，今天結束"
-        else "進行中，${relativeDayText(entry.end, today)}結束"
-
-    EventStatus.Ended -> "${relativeDayText(entry.end, today)}結束"
 }

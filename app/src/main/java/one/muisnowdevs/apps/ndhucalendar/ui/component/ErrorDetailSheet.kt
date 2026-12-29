@@ -18,9 +18,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,11 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import one.muisnowdevs.apps.ndhucalendar.R
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -48,6 +51,7 @@ import kotlin.time.Duration.Companion.seconds
 fun ErrorDetailSheet(error: Throwable, onDismissRequest: () -> Unit = {}) {
     val trace = remember(error) { error.stackTraceToString() }
 
+    val clipLabel = stringResource(R.string.error_details_clip)
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
@@ -63,7 +67,10 @@ fun ErrorDetailSheet(error: Throwable, onDismissRequest: () -> Unit = {}) {
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
     ) {
         Column(
             modifier = Modifier
@@ -77,7 +84,7 @@ fun ErrorDetailSheet(error: Throwable, onDismissRequest: () -> Unit = {}) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "詳細資訊",
+                    text = stringResource(R.string.error_details),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -86,7 +93,7 @@ fun ErrorDetailSheet(error: Throwable, onDismissRequest: () -> Unit = {}) {
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipEntry(ClipData.newPlainText("錯誤詳細資訊", trace))
+                                ClipEntry(ClipData.newPlainText(clipLabel, trace))
                             )
                             isCopied = true
                         }
@@ -98,7 +105,7 @@ fun ErrorDetailSheet(error: Throwable, onDismissRequest: () -> Unit = {}) {
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = if (isCopied) "已複製" else "複製",
+                        text = stringResource(if (isCopied) R.string.copied else R.string.copy),
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }

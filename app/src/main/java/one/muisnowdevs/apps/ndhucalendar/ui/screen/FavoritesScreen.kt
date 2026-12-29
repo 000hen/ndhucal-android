@@ -1,0 +1,97 @@
+package one.muisnowdevs.apps.ndhucalendar.ui.screen
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import one.muisnowdevs.apps.ndhucalendar.R
+import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
+import one.muisnowdevs.apps.ndhucalendar.model.favoritesByDistance
+import one.muisnowdevs.apps.ndhucalendar.ui.component.EmptyState
+import one.muisnowdevs.apps.ndhucalendar.ui.component.FavoriteTile
+import one.muisnowdevs.apps.ndhucalendar.ui.component.RefreshButton
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.TopLevelRoute
+
+/** The starred events as tiles, nearest first. */
+@Composable
+fun FavoritesScreen(
+    state: CalendarState,
+    reselections: Flow<Unit>,
+    onReload: () -> Unit,
+    onOpenEvent: (CalendarEntry) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val favorites = remember(state) {
+        favoritesByDistance(state.entries, state.favoriteKeys, state.today)
+    }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(reselections) { reselections.collect { gridState.animateScrollToItem(0) } }
+
+    Box(modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 160.dp),
+            modifier = Modifier.fillMaxSize(),
+            state = gridState,
+            contentPadding = tabContentPadding(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.tab_favorites),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Black
+                    )
+                    RefreshButton(state.isLoading, state.error, onReload)
+                }
+            }
+            items(favorites, key = { it.key }) { entry ->
+                FavoriteTile(
+                    entry = entry,
+                    today = state.today,
+                    route = EventRoute(TopLevelRoute.Favorites, entry.key),
+                    onClick = { onOpenEvent(entry) },
+                    modifier = Modifier.animateItem()
+                )
+            }
+        }
+        if (favorites.isEmpty()) {
+            EmptyState(
+                icon = Icons.Rounded.Star,
+                text = stringResource(R.string.no_favorites),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(tabContentPadding())
+            )
+        }
+    }
+}

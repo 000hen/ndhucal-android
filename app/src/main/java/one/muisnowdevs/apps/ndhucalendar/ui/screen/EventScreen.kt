@@ -1,0 +1,54 @@
+package one.muisnowdevs.apps.ndhucalendar.ui.screen
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
+import one.muisnowdevs.apps.ndhucalendar.ui.component.EventFacts
+import one.muisnowdevs.apps.ndhucalendar.ui.component.EventHeader
+import one.muisnowdevs.apps.ndhucalendar.ui.component.eventPageBounds
+import one.muisnowdevs.apps.ndhucalendar.ui.component.eventPageColor
+import one.muisnowdevs.apps.ndhucalendar.ui.component.eventPageFade
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
+
+/** One event in full, grown out of the card that opened it. */
+@Composable
+fun EventScreen(
+    entry: CalendarEntry,
+    today: LocalDate,
+    route: EventRoute,
+    isFavorite: Boolean,
+    onFavoriteChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .eventPageBounds(route)
+            .fillMaxSize(),
+        color = eventPageColor(route, MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(
+            Modifier
+                .eventPageFade()
+                .verticalScroll(rememberScrollState())
+        ) {
+            EventHeader(entry, today, route, isFavorite, onFavoriteChange, onBack)
+            EventFacts(
+                entry = entry,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
+            )
+        }
+    }
+}
