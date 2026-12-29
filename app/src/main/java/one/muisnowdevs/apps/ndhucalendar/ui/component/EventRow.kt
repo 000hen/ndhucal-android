@@ -123,15 +123,20 @@ private fun EventRow(
     val corners = Corners.segment(index, count)
     val color = MaterialTheme.colorScheme.surfaceBright
     SegmentedListItem(
+        selected = isOpenBeside(route),
         onClick = onClick,
-        shapes = ListItemDefaults.shapes(shape = corners),
+        shapes = ListItemDefaults.shapes(shape = corners, selectedShape = Corners.segment(0, 1)),
         modifier = modifier
             .eventCardBounds(route, corners, color)
             .fillMaxWidth()
             .heightIn(min = 64.dp),
         leadingContent = leading,
         verticalAlignment = Alignment.CenterVertically,
-        colors = ListItemDefaults.segmentedColors(containerColor = color),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = color,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
         contentPadding = PaddingValues(start = 10.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
         content = content
     )

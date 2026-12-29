@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import one.muisnowdevs.apps.ndhucalendar.R
 import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
 import one.muisnowdevs.apps.ndhucalendar.model.kind
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 import one.muisnowdevs.apps.ndhucalendar.ui.theme.Corners
 
 /** The top of an event's page: its countdown writ large, over the dates it runs between. */
@@ -45,11 +47,12 @@ fun EventHeader(
     route: EventRoute,
     isFavorite: Boolean,
     onFavoriteChange: (Boolean) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = entry.kind.colors
     val turn = arrivalTurn(entry.kind.symmetricTurn)
+    val buttonMargin = if (LocalWindowLayout.current.hasTwoPanes) 8.dp else 16.dp
     StatusBarIconsOver(colors.tile)
 
     Surface(
@@ -61,11 +64,12 @@ fun EventHeader(
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 28.dp),
+                .padding(top = 8.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                BackButton(onBack)
+            Row(Modifier.fillMaxWidth().padding(horizontal = buttonMargin)) {
+                if (onBack != null) BackButton(onBack)
+                Spacer(Modifier.weight(1f))
                 FavoriteToggle(isFavorite, onFavoriteChange, colors)
             }
             CountdownShape(
@@ -77,12 +81,12 @@ fun EventHeader(
             )
             Text(
                 text = entry.title,
-                modifier = Modifier.padding(start = 8.dp, top = 14.dp, end = 8.dp),
+                modifier = Modifier.padding(start = 24.dp, top = 14.dp, end = 24.dp),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Black
             )
-            EventTimeline(entry, today, colors, Modifier.padding(start = 8.dp, top = 16.dp, end = 8.dp))
+            EventTimeline(entry, today, colors, Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp))
         }
     }
 }

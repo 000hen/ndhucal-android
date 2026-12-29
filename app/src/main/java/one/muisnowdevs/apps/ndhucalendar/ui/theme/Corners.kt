@@ -2,12 +2,17 @@ package one.muisnowdevs.apps.ndhucalendar.ui.theme
 
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object Corners {
     val Tile = RoundedCornerShape(36.dp)
     val Panel = RoundedCornerShape(32.dp)
     val Header = RoundedCornerShape(bottomStart = 48.dp, bottomEnd = 48.dp)
+
+    /** Corners for a panel [margin] in from an [outer] corner, so that both curve about one centre. */
+    fun inside(outer: Dp, margin: Dp): RoundedCornerShape =
+        if (outer > margin) RoundedCornerShape(outer - margin) else Panel
 
     private val GroupOuter = CornerSize(24.dp)
     private val GroupInner = CornerSize(6.dp)

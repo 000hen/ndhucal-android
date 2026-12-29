@@ -1,18 +1,23 @@
 package one.muisnowdevs.apps.ndhucalendar.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -25,23 +30,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import java.time.LocalDate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import one.muisnowdevs.apps.ndhucalendar.EventFavorite
 import one.muisnowdevs.apps.ndhucalendar.R
+import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
 import one.muisnowdevs.apps.ndhucalendar.ui.component.AppNavigationBar
+import one.muisnowdevs.apps.ndhucalendar.ui.component.AppNavigationRail
 import one.muisnowdevs.apps.ndhucalendar.ui.component.EventTransitions
 import one.muisnowdevs.apps.ndhucalendar.ui.component.LocalEventTransitions
+import one.muisnowdevs.apps.ndhucalendar.ui.component.LocalPageCorners
+import one.muisnowdevs.apps.ndhucalendar.ui.component.NoEventOpen
+import one.muisnowdevs.apps.ndhucalendar.ui.component.WithEventPane
+import one.muisnowdevs.apps.ndhucalendar.ui.component.screenCornerRadius
+import one.muisnowdevs.apps.ndhucalendar.ui.component.switchTransition
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventPageMetadata
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.NavigationState
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.TopLevelRoute
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.TwoPaneSceneStrategy
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.WindowLayout
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.rememberNavigationState
 import one.muisnowdevs.apps.ndhucalendar.ui.screen.CalendarContent
 import one.muisnowdevs.apps.ndhucalendar.ui.screen.CalendarState
@@ -91,11 +111,15 @@ private fun CalendarNavigation(
     onFavoriteChange: (key: String, isFavorite: Boolean) -> Unit
 ) {
     val navigation = rememberNavigationState()
+    val layout = WindowLayout.of(LocalWindowInfo.current.containerDpSize.width)
     val haptics = LocalHapticFeedback.current
     fun goBack() {
         haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
         navigation.goBack()
     }
+
+    fun openEvent(event: CalendarEntry) =
+        navigation.openEvent(event.key, canReplace = layout.hasTwoPanes)
 
     val entryProvider = entryProvider<NavKey> {
         entry<TopLevelRoute> { route ->
@@ -104,18 +128,23 @@ private fun CalendarNavigation(
             }
             CalendarContent(state, onReload) {
                 when (route) {
-                    TopLevelRoute.Now ->
-                        NowScreen(state, reselections, onReload, { navigation.openEvent(it.key) })
+                    TopLevelRoute.Now -> WithEventPane({ NoEventOpen() }) {
+                        NowScreen(state, reselections, onReload, ::openEvent)
+                    }
 
                     TopLevelRoute.Month ->
-                        MonthScreen(state, reselections, { navigation.openEvent(it.key) })
+                        MonthScreen(state, reselections, ::openEvent, navigation::closeEvent)
 
-                    TopLevelRoute.Favorites ->
-                        FavoritesScreen(state, reselections, onReload, { navigation.openEvent(it.key) })
+                    TopLevelRoute.Favorites -> WithEventPane({ NoEventOpen() }) {
+                        FavoritesScreen(state, reselections, onReload, ::openEvent)
+                    }
                 }
             }
         }
-        entry<EventRoute>(metadata = EventPageTransitions) { route ->
+        entry<EventRoute>(
+            clazzContentKey = { it.toString() },
+            metadata = EventPageTransitions + EventPageMetadata
+        ) { route ->
             val event = state.entries.firstOrNull { it.key == route.eventKey }
             if (event == null) {
                 CalendarContent(state, onReload) { }
@@ -127,50 +156,77 @@ private fun CalendarNavigation(
                 route = route,
                 isFavorite = event.key in state.favoriteKeys,
                 onFavoriteChange = { onFavoriteChange(event.key, it) },
-                onBack = ::goBack
+                // In a pane only the month's agenda is hidden behind the page, so only there is a way back.
+                onBack = if (layout.hasTwoPanes && route.origin != TopLevelRoute.Month) null else ::goBack
             )
         }
     }
 
-    val tabTransition = tabTransition()
+    val switch = switchTransition()
 
-    SharedTransitionLayout {
-        val transitions = remember(this) { EventTransitions(this) }
-        CompositionLocalProvider(LocalEventTransitions provides transitions) {
-            Box(Modifier.fillMaxSize()) {
-                NavDisplay(
-                    entries = navigation.toDecoratedEntries(entryProvider),
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = { tabTransition },
-                    popTransitionSpec = { tabTransition },
-                    predictivePopTransitionSpec = { tabTransition },
-                    onBack = ::goBack
-                )
-                AppNavigationBarHost(
-                    navigation = navigation,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 3f)
-                )
+    Row(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+    ) {
+        if (layout.hasRail) {
+            AppNavigationRail(
+                selected = navigation.topLevelRoute,
+                onSelect = navigation::selectTab,
+                // A growing page can overshoot its bounds, which the rail then covers.
+                modifier = Modifier.zIndex(1f)
+            )
+        }
+        SharedTransitionLayout(Modifier.weight(1f)) {
+            val transitions = remember(this) { EventTransitions(this) }
+            CompositionLocalProvider(
+                LocalEventTransitions provides transitions,
+                LocalWindowLayout provides layout,
+                LocalPageCorners provides pageCorners(layout)
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    NavDisplay(
+                        entries = navigation.toDecoratedEntries(entryProvider),
+                        modifier = Modifier.fillMaxSize(),
+                        sceneStrategies = listOf(
+                            if (layout.hasTwoPanes) TwoPaneSceneStrategy else SinglePaneSceneStrategy()
+                        ),
+                        transitionSpec = { switch },
+                        popTransitionSpec = { switch },
+                        predictivePopTransitionSpec = { switch },
+                        onBack = ::goBack
+                    )
+                    AppNavigationBarHost(
+                        navigation = navigation,
+                        isVisible = !layout.hasRail && navigation.isAtTopLevel,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 3f)
+                    )
+                }
             }
         }
     }
 }
 
+/** An open page reaches the screen's own corners, except along the rail. */
 @Composable
-private fun tabTransition(): ContentTransform {
-    val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    return (fadeIn(fadeSpec) + scaleIn(scaleSpec, initialScale = 0.94f)) togetherWith
-            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+private fun pageCorners(layout: WindowLayout): RoundedCornerShape {
+    val screen = screenCornerRadius()
+    val start = if (layout.hasRail) 0.dp else screen
+    return RoundedCornerShape(start, screen, screen, start)
 }
 
 /** Slides the bar away while an event's page is open. */
 @Composable
-private fun AppNavigationBarHost(navigation: NavigationState, modifier: Modifier = Modifier) {
+private fun AppNavigationBarHost(
+    navigation: NavigationState,
+    isVisible: Boolean,
+    modifier: Modifier = Modifier
+) {
     val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     AnimatedVisibility(
-        visible = navigation.isAtTopLevel,
+        visible = isVisible,
         modifier = modifier,
         enter = slideInVertically(slideSpec) { it },
         exit = slideOutVertically(slideSpec) { it }

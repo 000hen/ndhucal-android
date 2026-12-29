@@ -20,6 +20,7 @@ import java.time.LocalDate
 import one.muisnowdevs.apps.ndhucalendar.model.CalendarEntry
 import one.muisnowdevs.apps.ndhucalendar.ui.component.AppNavigationBarHeight
 import one.muisnowdevs.apps.ndhucalendar.ui.component.LoadError
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 
 @Immutable
 data class CalendarState(
@@ -66,10 +67,13 @@ fun CalendarContent(
 
 /** Keeps a tab's content clear of the status bar above and the app's navigation bar below. */
 @Composable
-fun tabContentPadding(): PaddingValues = PaddingValues(
-    start = 16.dp,
-    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp,
-    end = 16.dp,
-    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-            AppNavigationBarHeight + 20.dp
-)
+fun tabContentPadding(): PaddingValues {
+    val barHeight = if (LocalWindowLayout.current.hasRail) 0.dp else AppNavigationBarHeight
+    return PaddingValues(
+        start = 16.dp,
+        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp,
+        end = 16.dp,
+        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                barHeight + 20.dp
+    )
+}

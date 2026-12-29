@@ -3,6 +3,7 @@ package one.muisnowdevs.apps.ndhucalendar.ui.component
 import android.os.Build
 import android.view.RoundedCorner
 import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -13,11 +14,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -34,9 +39,12 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
@@ -49,6 +57,12 @@ class EventTransitions(scope: SharedTransitionScope) : SharedTransitionScope by 
 val LocalEventTransitions = staticCompositionLocalOf<EventTransitions> {
     error("No EventTransitions provided")
 }
+
+/** Whether cards grow into their pages here; next to its own page, a card has to stay put. */
+val LocalCardsGrow = compositionLocalOf { true }
+
+/** The corners a page has once it is fully open. */
+val LocalPageCorners = compositionLocalOf { RoundedCornerShape(0.dp) }
 
 internal data class CardLook(val corners: RoundedCornerShape, val color: Color)
 
@@ -65,6 +79,8 @@ fun Modifier.eventCardBounds(
     corners: RoundedCornerShape,
     color: Color
 ): Modifier {
+    if (!LocalCardsGrow.current) return this
+
     val transitions = LocalEventTransitions.current
     SideEffect { transitions.cards[route] = CardLook(corners, color) }
 
@@ -102,9 +118,9 @@ private fun Modifier.eventBounds(
         transitionSpec = { spatialSpec },
         label = "event openness"
     ) { if (it == EnterExitState.Visible) whenVisible else 1f - whenVisible }
-    val screenRadius = screenCornerRadius()
-    val shape = remember(transitions, route, openness, screenRadius) {
-        MorphingCorners({ transitions.cards[route]?.corners }, screenRadius, openness)
+    val pageCorners = LocalPageCorners.current
+    val shape = remember(transitions, route, openness, pageCorners) {
+        MorphingCorners({ transitions.cards[route]?.corners }, pageCorners, openness)
     }
 
     return with(transitions) {
@@ -146,6 +162,8 @@ fun Modifier.eventPageFade(): Modifier {
 /** Carries an event's shape between its card and its page. */
 @Composable
 fun Modifier.eventShapeBounds(route: EventRoute): Modifier {
+    if (!LocalCardsGrow.current) return this
+
     val visibility = LocalNavAnimatedContentScope.current
     return with(LocalEventTransitions.current) {
         sharedBounds(
@@ -176,6 +194,15 @@ fun arrivalTurn(turn: Float): State<Float> {
     }
 }
 
+/** Swaps one screen or page for another that it has no element in common with. */
+@Composable
+fun switchTransition(): ContentTransform {
+    val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    return (fadeIn(fadeSpec) + scaleIn(scaleSpec, initialScale = 0.94f)) togetherWith
+            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+}
+
 @Composable
 private fun spatialBounds(): BoundsTransform {
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Rect>()
@@ -183,17 +210,18 @@ private fun spatialBounds(): BoundsTransform {
 }
 
 @Composable
-private fun screenCornerRadius(): Float {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
+fun screenCornerRadius(): Dp {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0.dp
 
     val insets = LocalView.current.rootWindowInsets
-    return insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+    val radius = insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+    return with(LocalDensity.current) { radius.toDp() }
 }
 
-/** The card's corners when closed, the screen's own when open, and in between along the way. */
+/** The card's corners when closed, the page's own when open, and in between along the way. */
 private class MorphingCorners(
     private val card: () -> RoundedCornerShape?,
-    private val screenRadius: Float,
+    private val page: RoundedCornerShape,
     private val openness: State<Float>
 ) : Shape {
     override fun createOutline(
@@ -202,16 +230,18 @@ private class MorphingCorners(
         density: Density
     ): Outline {
         val corners = card()
-        fun radius(cardRadius: Float?) = CornerRadius(
-            lerp(cardRadius ?: screenRadius, screenRadius, openness.value).coerceAtLeast(0f)
-        )
+        fun radius(corner: (RoundedCornerShape) -> CornerSize): CornerRadius {
+            val open = corner(page).toPx(size, density)
+            val closed = corners?.let { corner(it).toPx(size, density) } ?: open
+            return CornerRadius(lerp(closed, open, openness.value).coerceAtLeast(0f))
+        }
         return Outline.Rounded(
             RoundRect(
                 rect = size.toRect(),
-                topLeft = radius(corners?.topStart?.toPx(size, density)),
-                topRight = radius(corners?.topEnd?.toPx(size, density)),
-                bottomRight = radius(corners?.bottomEnd?.toPx(size, density)),
-                bottomLeft = radius(corners?.bottomStart?.toPx(size, density))
+                topLeft = radius { it.topStart },
+                topRight = radius { it.topEnd },
+                bottomRight = radius { it.bottomEnd },
+                bottomLeft = radius { it.bottomStart }
             )
         )
     }

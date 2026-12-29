@@ -19,8 +19,9 @@ import one.muisnowdevs.apps.ndhucalendar.ui.component.eventPageBounds
 import one.muisnowdevs.apps.ndhucalendar.ui.component.eventPageColor
 import one.muisnowdevs.apps.ndhucalendar.ui.component.eventPageFade
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 
-/** One event in full, grown out of the card that opened it. */
+/** One event in full, grown out of the card that opened it. Without [onBack] it has no button for it. */
 @Composable
 fun EventScreen(
     entry: CalendarEntry,
@@ -28,14 +29,18 @@ fun EventScreen(
     route: EventRoute,
     isFavorite: Boolean,
     onFavoriteChange: (Boolean) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val isInPane = LocalWindowLayout.current.hasTwoPanes
+    val pageColor = if (isInPane) scheme.surfaceContainerHigh else scheme.surfaceContainer
+
     Surface(
         modifier = modifier
             .eventPageBounds(route)
             .fillMaxSize(),
-        color = eventPageColor(route, MaterialTheme.colorScheme.surfaceContainer)
+        color = eventPageColor(route, pageColor)
     ) {
         Column(
             Modifier

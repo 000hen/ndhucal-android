@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
@@ -57,23 +58,30 @@ import one.muisnowdevs.apps.ndhucalendar.ui.component.MonthGrid
 import one.muisnowdevs.apps.ndhucalendar.ui.component.MonthHeader
 import one.muisnowdevs.apps.ndhucalendar.ui.component.NoEvents
 import one.muisnowdevs.apps.ndhucalendar.ui.component.SectionTitle
+import one.muisnowdevs.apps.ndhucalendar.ui.component.WithEventPane
 import one.muisnowdevs.apps.ndhucalendar.ui.component.rememberCalendarCollapse
 import one.muisnowdevs.apps.ndhucalendar.ui.component.shortDateText
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.EventRoute
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 import one.muisnowdevs.apps.ndhucalendar.ui.navigation.TopLevelRoute
 import uniffi.ndhucal.Category
 
+private val AgendaPaneWidth = 360.dp
+
 /**
  * A month of events, past ones included, with the picked day's agenda underneath. Scrolling down
- * leaves only that day's week, which then takes the month's place in being swiped.
+ * leaves only that day's week, which then takes the month's place in being swiped. With room for two
+ * panes, the month stays whole and the agenda moves beside it, giving way to an open event's page.
  */
 @Composable
 fun MonthScreen(
     state: CalendarState,
     reselections: Flow<Unit>,
     onOpenEvent: (CalendarEntry) -> Unit,
+    onCloseEvent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasTwoPanes = LocalWindowLayout.current.hasTwoPanes
     val today by rememberUpdatedState(state.today)
     var selectedDay by rememberSaveable { mutableStateOf(state.today) }
     var isFilterOpen by rememberSaveable { mutableStateOf(false) }
@@ -92,6 +100,7 @@ fun MonthScreen(
         if (collapse.isCollapsed) months.requestScrollToPage(pageOf(YearMonth.from(day)))
         else weeks.requestScrollToPage(weekPageOf(day))
         listState.requestScrollToItem(0)
+        onCloseEvent()
     }
 
     var jump by remember { mutableStateOf<Job?>(null) }
@@ -133,6 +142,8 @@ fun MonthScreen(
         }
     }
 
+    LaunchedEffect(hasTwoPanes) { if (hasTwoPanes) collapse.expand() }
+
     val categories = remember(state.entries) {
         state.entries.map { it.category }.distinct().sorted()
     }
@@ -142,59 +153,83 @@ fun MonthScreen(
     val agenda = remember(shownEntries, selectedDay) { entriesOn(shownEntries, selectedDay) }
 
     val padding = tabContentPadding()
-    Column(
-        modifier
-            .fillMaxSize()
-            .nestedScroll(collapse)
-            .padding(start = 16.dp, top = padding.calculateTopPadding(), end = 16.dp)
+    val bottomPadding = PaddingValues(bottom = padding.calculateBottomPadding())
+    WithEventPane(
+        emptyPane = {
+            DayAgenda(
+                day = selectedDay,
+                entries = agenda,
+                listState = listState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                onOpenEvent = onOpenEvent
+            )
+        },
+        modifier = modifier,
+        paneWidth = AgendaPaneWidth,
+        holdsCards = true
     ) {
+        val monthScroll = rememberScrollState()
         Column(
             Modifier
-                // Scrolls nothing itself, but lets a drag on the calendar reach the collapse too.
-                .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
-                .wrapContentHeight(Alignment.Top, unbounded = true)
+                .fillMaxSize()
+                .then(
+                    if (hasTwoPanes) Modifier.verticalScroll(monthScroll).padding(bottomPadding)
+                    else Modifier.nestedScroll(collapse)
+                )
+                .padding(start = 16.dp, top = padding.calculateTopPadding(), end = 16.dp)
         ) {
-            val month =
-                if (collapse.isCollapsed) YearMonth.from(dayInWeek(weeks.targetPage))
-                else monthOnPage(months.targetPage)
-            MonthHeader(
-                month = month,
-                isWeekly = collapse.isCollapsed,
-                onStep = { step ->
-                    showDay(
-                        if (collapse.isCollapsed) dayInWeek(weeks.targetPage + step)
-                        else dayInMonth(monthOnPage(months.targetPage + step))
-                    )
-                },
-                isFiltered = selectedCategories.isNotEmpty(),
-                onOpenFilter = { isFilterOpen = true },
-                modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)
-            )
-            MonthGrid(
-                months = months,
-                weeks = weeks,
-                collapse = collapse,
-                entries = state.entries,
-                shownEntries = shownEntries,
-                selected = selectedDay,
-                today = today,
-                dayInWeek = ::dayInWeek,
-                onSelect = { day ->
-                    if (day != selectedDay) {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            // Scrolls nothing itself, but lets a drag on the calendar reach the collapse too.
+            val dragsCollapse =
+                Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+            Column(
+                Modifier
+                    .then(if (hasTwoPanes) Modifier else dragsCollapse)
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+            ) {
+                val month =
+                    if (collapse.isCollapsed) YearMonth.from(dayInWeek(weeks.targetPage))
+                    else monthOnPage(months.targetPage)
+                MonthHeader(
+                    month = month,
+                    isWeekly = collapse.isCollapsed,
+                    onStep = { step ->
+                        showDay(
+                            if (collapse.isCollapsed) dayInWeek(weeks.targetPage + step)
+                            else dayInMonth(monthOnPage(months.targetPage + step))
+                        )
+                    },
+                    isFiltered = selectedCategories.isNotEmpty(),
+                    onOpenFilter = { isFilterOpen = true },
+                    modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)
+                )
+                MonthGrid(
+                    months = months,
+                    weeks = weeks,
+                    collapse = collapse,
+                    entries = state.entries,
+                    shownEntries = shownEntries,
+                    selected = selectedDay,
+                    today = today,
+                    dayInWeek = ::dayInWeek,
+                    onSelect = { day ->
+                        if (day != selectedDay) {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        }
+                        showDay(day)
                     }
-                    showDay(day)
-                }
-            )
+                )
+            }
+            if (!hasTwoPanes) {
+                DayAgenda(
+                    day = selectedDay,
+                    entries = agenda,
+                    listState = listState,
+                    contentPadding = bottomPadding,
+                    onOpenEvent = onOpenEvent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
-        DayAgenda(
-            day = selectedDay,
-            entries = agenda,
-            listState = listState,
-            bottomPadding = padding.calculateBottomPadding(),
-            onOpenEvent = onOpenEvent,
-            modifier = Modifier.weight(1f)
-        )
     }
 
     if (isFilterOpen) {
@@ -212,7 +247,7 @@ private fun DayAgenda(
     day: LocalDate,
     entries: List<CalendarEntry>,
     listState: LazyListState,
-    bottomPadding: Dp,
+    contentPadding: PaddingValues,
     onOpenEvent: (CalendarEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -220,7 +255,7 @@ private fun DayAgenda(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(bottom = bottomPadding),
+            contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item(key = "day") { SectionTitle(shortDateText(day)) }
@@ -236,7 +271,7 @@ private fun DayAgenda(
             }
         }
         AnimatedVisibility(entries.isEmpty(), enter = fadeIn(), exit = fadeOut()) {
-            NoEvents(Modifier.padding(top = 64.dp, bottom = bottomPadding))
+            NoEvents(Modifier.padding(contentPadding).padding(top = 64.dp))
         }
     }
 }

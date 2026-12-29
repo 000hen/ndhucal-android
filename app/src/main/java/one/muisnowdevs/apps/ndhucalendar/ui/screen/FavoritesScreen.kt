@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Star
@@ -16,9 +16,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +51,8 @@ fun FavoritesScreen(
         favoritesByDistance(state.entries, state.favoriteKeys, state.today)
     }
     val gridState = rememberLazyGridState()
+    val columns by remember { derivedStateOf { gridState.layoutInfo.maxSpan.coerceAtLeast(1) } }
+    val tileHeights = remember { mutableStateMapOf<Int, Int>() }
     LaunchedEffect(reselections) { reselections.collect { gridState.animateScrollToItem(0) } }
 
     Box(modifier.fillMaxSize()) {
@@ -74,13 +80,17 @@ fun FavoritesScreen(
                     RefreshButton(state.isLoading, state.error, onReload)
                 }
             }
-            items(favorites, key = { it.key }) { entry ->
+            itemsIndexed(favorites, key = { _, entry -> entry.key }) { index, entry ->
+                val rowStart = index - index % columns
+                val row = rowStart until minOf(rowStart + columns, favorites.size)
                 FavoriteTile(
                     entry = entry,
                     today = state.today,
                     route = EventRoute(TopLevelRoute.Favorites, entry.key),
                     onClick = { onOpenEvent(entry) },
-                    modifier = Modifier.animateItem()
+                    modifier = Modifier
+                        .animateItem()
+                        .matchTallest(index, row, tileHeights)
                 )
             }
         }
@@ -94,4 +104,18 @@ fun FavoritesScreen(
             )
         }
     }
+}
+
+/** Makes a tile as tall as the one in its [row] whose text needs the most room. */
+private fun Modifier.matchTallest(
+    index: Int,
+    row: IntRange,
+    heights: MutableMap<Int, Int>
+): Modifier = layout { measurable, constraints ->
+    val needed = measurable.minIntrinsicHeight(constraints.maxWidth)
+    if (heights[index] != needed) heights[index] = needed
+
+    val height = row.maxOf { heights[it] ?: 0 }
+    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }

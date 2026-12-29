@@ -42,16 +42,27 @@ class NavigationState(
     val reselections: SharedFlow<TopLevelRoute> = _reselections.asSharedFlow()
 
     fun selectTab(route: TopLevelRoute) {
-        if (route == topLevelRoute) _reselections.tryEmit(route) else topLevelRoute = route
+        if (route != topLevelRoute) {
+            topLevelRoute = route
+            return
+        }
+        closeEvent()
+        _reselections.tryEmit(route)
     }
 
-    fun openEvent(eventKey: String) {
-        // A second tap can land on the card while it is still growing.
-        if (isAtTopLevel) currentStack.add(EventRoute(topLevelRoute, eventKey))
+    /** With [canReplace] unset, an open event stays: a second tap can land on a growing card. */
+    fun openEvent(eventKey: String, canReplace: Boolean) {
+        val route = EventRoute(topLevelRoute, eventKey)
+        if (isAtTopLevel) currentStack.add(route)
+        else if (canReplace) currentStack[currentStack.lastIndex] = route
+    }
+
+    fun closeEvent() {
+        if (!isAtTopLevel) currentStack.removeLastOrNull()
     }
 
     fun goBack() {
-        if (isAtTopLevel) topLevelRoute = StartRoute else currentStack.removeLastOrNull()
+        if (isAtTopLevel) topLevelRoute = StartRoute else closeEvent()
     }
 
     @Composable

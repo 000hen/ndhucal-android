@@ -30,6 +30,7 @@
     <string name="refresh">Refresh</string>
     <string name="refresh_failed">Couldn’t refresh</string>
     <string name="no_events">No events</string>
+    <string name="no_event_open">Select an event</string>
     <string name="no_favorites">No favorites yet</string>
 
     <string name="back">Back</string>

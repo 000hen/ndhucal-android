@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,6 +83,18 @@ fun NoEvents(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .wrapContentHeight({ size, space -> maxOf((space - size) / 2, 0) }, unbounded = true)
+    )
+}
+
+/** Fills in for the event's page until one is open. */
+@Composable
+fun NoEventOpen(modifier: Modifier = Modifier) {
+    EmptyState(
+        icon = Icons.Rounded.TouchApp,
+        text = stringResource(R.string.no_event_open),
+        modifier = modifier
+            .fillMaxSize()
+            .wrapContentHeight()
     )
 }
 

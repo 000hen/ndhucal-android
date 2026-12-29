@@ -8,10 +8,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import one.muisnowdevs.apps.ndhucalendar.ui.navigation.LocalWindowLayout
 
-/** Keeps the status bar's icons readable over [background] until this screen starts to leave. */
+/**
+ * Keeps the status bar's icons readable over [background] until this screen starts to leave. In a
+ * pane, the screen stays below the status bar.
+ */
 @Composable
 fun StatusBarIconsOver(background: Color) {
+    if (LocalWindowLayout.current.hasTwoPanes) return
+
     val window = LocalActivity.current?.window ?: return
     val isShown =
         LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.Visible
