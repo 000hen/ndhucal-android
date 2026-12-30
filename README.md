@@ -10,11 +10,13 @@
 行事曆會快取在裝置上，離線時仍可查看上次載入的內容。介面與行程名稱支援中文與英文，版面也會
 配合手機、平板與摺疊裝置調整。
 
+<a href="https://play.google.com/store/apps/details?id=one.muisnowdevs.apps.ndhucalendar"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/zh-tw_badge_web_generic.png" alt="Google Play 立即下載" height="80"></a>
+
 > 資料來自[國立東華大學行事曆](https://sys.ndhu.edu.tw/AA/calendar/)。本應用程式並非學校官方軟體，與東華大學無關。
 
 ## 安裝
 
-請從[最新版本](https://github.com/000hen/ndhucal-android/releases/latest)下載適合裝置的 APK，開啟檔案後，依 Android 提示允許
+也可以從[最新版本](https://github.com/000hen/ndhucal-android/releases/latest)下載適合裝置的 APK，開啟檔案後，依 Android 提示允許
 瀏覽器或檔案管理員安裝應用程式。裝置需執行 Android 8.0 或更新版本。
 
 - `ndhucalendar-arm64-v8a.apk` — 多數現行 Android 手機與平板
